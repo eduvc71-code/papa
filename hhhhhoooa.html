@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PAPA SAGA: MALA LECHE EDITION</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;900&family=Creepster&display=swap');
+
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #050000; font-family: 'Orbitron', sans-serif; color: #ff4444; }
+        canvas { display: none; filter: saturate(1.2) contrast(1.1); background: #000; position: fixed; top: 0; left: 0; z-index: 1; }
+
+        #menu-principal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #1a0000 0%, #000 100%);
+            display: flex; flex-direction: column; align-items: center; z-index: 100;
+            overflow-y: auto; padding: 40px 0;
+        }
+
+        .title { font-family: 'Creepster', cursive; font-size: 5rem; color: #ff0000; text-shadow: 0 0 20px #ff0000; margin: 0; text-align: center;}
+        .sub-title { font-size: 0.8rem; color: #666; letter-spacing: 3px; margin-bottom: 30px; }
+
+        .section-title { font-size: 1.2rem; margin: 20px 0 10px; color: #eee; border-bottom: 2px solid #ff4444; width: 80%; text-align: center; }
+        .skin-grid { display: flex; gap: 15px; justify-content: center; flex-wrap: wrap; max-width: 90%; margin-bottom: 30px; }
+        .skin-slot {
+            width: 85px; height: 110px; background: #111; border: 2px solid #333;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            cursor: pointer; border-radius: 10px; transition: 0.3s; font-size: 0.6rem; text-align: center;
+        }
+        .skin-slot.unlocked { border-color: #555; color: #fff; }
+        .skin-slot.selected { border-color: #00ff00; background: #002200; box-shadow: 0 0 15px #00ff00; }
+        .skin-slot.locked { opacity: 0.2; cursor: not-allowed; }
+
+        .grid-niveles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; max-width: 600px; margin: 20px 0; }
+        .nivel-card {
+            width: 70px; height: 70px; background: #111; border: 2px solid #ff4444;
+            display: flex; align-items: center; justify-content: center; font-size: 1.2rem;
+            font-weight: 900; cursor: pointer; border-radius: 8px; transition: 0.2s; position: relative;
+        }
+        .nivel-card.desbloqueado:hover { background: #ff4444; color: #000; box-shadow: 0 0 20px #ff4444; }
+        .nivel-card.bloqueado { opacity: 0.15; cursor: not-allowed; border-color: #333; }
+        .nivel-card.completado::after { content: '💀'; position: absolute; top: -5px; right: -5px; font-size: 12px; }
+
+        #hud { position: fixed; top: 15px; width: 100%; display: none; justify-content: space-around; color: #ff4444; z-index: 50; font-weight: 900; pointer-events: none;}
+        .msg-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); display: none; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 200; text-align: center;
+        }
+
+        .btn { background: #ff4444; border: none; padding: 12px 30px; font-family: 'Orbitron'; font-weight: 900; cursor: pointer; color: white; border-radius: 3px; text-transform: uppercase; margin-top: 15px; }
+        .btn:hover { background: white; color: black; }
+    </style>
+</head>
+<body>
+
+    <div id="menu-principal">
+        <h1 class="title">PAPA SAGA</h1>
+        <p class="sub-title">ESQUIVA O MUERE... NO ES TAN DIFÍCIL, INÚTIL</p>
+        
+        <div class="section-title">TU COLECCIÓN DE VÍCTIMAS</div>
+        <div class="skin-grid" id="skin-grid"></div>
+
+        <div class="section-title">MAPA DE LA AGONÍA</div>
+        <div class="grid-niveles" id="grid"></div>
+        
+        <button class="btn" style="font-size: 0.7rem; opacity: 0.5" onclick="borrarProgreso()">Reiniciar mi patética existencia</button>
+    </div>
+
+    <div id="hud">
+        <div>ZONA: <span id="current-lvl">1</span></div>
+        <div>PUNTOS: <span id="current-score">0</span> / 200</div>
+        <div>❤️: <span id="current-lives">❤️❤️❤️</span></div>
+    </div>
+
+    <div id="msg-overlay" class="msg-overlay">
+        <h1 id="msg-h1" class="title" style="font-size: 3rem;"></h1>
+        <p id="msg-p" style="font-size: 1.2rem; max-width: 600px; color: #eee;"></p>
+        <button class="btn" onclick="volverAlMenu()">VOLVER AL MAPA</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        let audioCtx = null;
+
+        const SKINS = [
+            { id: 0, name: "Papa Sucia", icon: "🥔", color: "#8B4513", req: 0 },
+            { id: 1, name: "Papa Huérfana", icon: "🥺", color: "#a1a1a1", req: 2 },
+            { id: 2, name: "Papa Suicida", icon: "😵", color: "#4f1a1a", req: 4 },
+            { id: 3, name: "Papa Abortada", icon: "🍄", color: "#ff8888", req: 6 },
+            { id: 4, name: "Papa Zombie", icon: "🧟", color: "#2d5a27", req: 8 },
+            { id: 5, name: "Papa Presa", icon: "🔗", color: "#f1f1f1", req: 10 },
+            { id: 6, name: "Papa Rica", icon: "💰", color: "#ffd700", req: 12 },
+            { id: 7, name: "Papa Emo", icon: "🖤", color: "#111", req: 14 },
+            { id: 8, name: "Papa Calva", icon: "👴", color: "#ffdbac", req: 16 },
+            { id: 9, name: "Papa Satánica", icon: "🤘", color: "#ff0000", req: 18 },
+            { id: 10, name: "Papa Dios", icon: "👁️", color: "#fff", req: 20 }
+        ];
+
+        let progreso = JSON.parse(localStorage.getItem('papa_saga_final')) || { maxLevel: 1, completados: [], skinSelected: 0 };
+
+        function guardarProgreso() { localStorage.setItem('papa_saga_final', JSON.stringify(progreso)); }
+        function borrarProgreso() { if(confirm("¿Seguro? Tu progreso es lo único que tienes...")) { localStorage.clear(); location.reload(); } }
+
+        function startAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            } else if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function sfx(f, type = 'sine', d = 0.2) {
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator(); const g = audioCtx.createGain();
+            osc.type = type; osc.frequency.setValueAtTime(f, audioCtx.currentTime);
+            g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + d);
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + d);
+        }
+
+        function renderMenu() {
+            const skinGrid = document.getElementById("skin-grid");
+            skinGrid.innerHTML = "";
+            SKINS.forEach(s => {
+                const unlocked = progreso.completados.length >= s.req;
+                const div = document.createElement("div");
+                div.className = `skin-slot ${unlocked ? 'unlocked' : 'locked'} ${progreso.skinSelected === s.id ? 'selected' : ''}`;
+                div.innerHTML = `<span style="font-size:1.5rem">${unlocked ? s.icon : '❓'}</span><br>${unlocked ? s.name : 'Bloqueado'}`;
+                if(unlocked) div.onclick = (e) => { 
+                    e.stopPropagation();
+                    startAudio();
+                    progreso.skinSelected = s.id; 
+                    guardarProgreso(); 
+                    sfx(400); 
+                    renderMenu(); 
+                };
+                skinGrid.appendChild(div);
+            });
+
+            const grid = document.getElementById("grid");
+            grid.innerHTML = "";
+            for (let i = 1; i <= 20; i++) {
+                const div = document.createElement("div");
+                const unlocked = i <= progreso.maxLevel;
+                const done = progreso.completados.includes(i);
+                div.className = `nivel-card ${unlocked ? 'desbloqueado' : 'bloqueado'} ${done ? 'completado' : ''}`;
+                div.innerText = i;
+                if(unlocked) div.onclick = (e) => {
+                    e.stopPropagation();
+                    startAudio();
+                    empezarNivel(i);
+                };
+                grid.appendChild(div);
+            }
+        }
+
+        let level = 1, score = 0, lives = 3, gameActive = false, lastTime = 0, obstacles = [];
+        const papa = { x: 0, y: 0, targetX: 0, targetY: 0 };
+
+        function empezarNivel(n) {
+            gameActive = false; // Reset previo
+            level = n; score = 0; lives = 3; obstacles = []; 
+            lastTime = Date.now();
+            
+            document.getElementById("menu-principal").style.display = "none";
+            document.getElementById("msg-overlay").style.display = "none";
+            document.getElementById("hud").style.display = "flex";
+            canvas.style.display = "block";
+            
+            document.getElementById("current-lvl").innerText = n;
+            document.getElementById("current-lives").innerText = "❤️❤️❤️";
+            document.getElementById("current-score").innerText = "0";
+
+            resize();
+            papa.x = canvas.width / 2;
+            papa.y = canvas.height / 2;
+            
+            const numObs = 3 + Math.floor(n/2.5);
+            for(let i=0; i < numObs; i++) spawnObstacle();
+            
+            gameActive = true;
+            sfx(200, 'square', 0.1);
+            requestAnimationFrame(update);
+        }
+
+        function spawnObstacle() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            if (side === 0) { x = Math.random() * canvas.width; y = -50; }
+            else if (side === 1) { x = canvas.width + 50; y = Math.random() * canvas.height; }
+            else if (side === 2) { x = Math.random() * canvas.width; y = canvas.height + 50; }
+            else { x = -50; y = Math.random() * canvas.height; }
+
+            const speed = 3 + (level * 0.8);
+            const angle = Math.atan2(papa.y - y, papa.x - x);
+            obstacles.push({
+                x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+                size: 25 + Math.random() * 20,
+                color: `hsl(${Math.random() * 20}, 100%, 40%)`
+            });
+        }
+
+        function update() {
+            if (!gameActive) return;
+            ctx.fillStyle = "rgba(5, 0, 0, 0.15)";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            let now = Date.now();
+            if (now - lastTime >= 500) {
+                score += 1; lastTime = now;
+                document.getElementById("current-score").innerText = score;
+                if (score >= 200) nivelGanado();
+            }
+
+            papa.x += (papa.targetX - papa.x) * 0.15;
+            papa.y += (papa.targetY - papa.y) * 0.15;
+
+            const currentSkin = SKINS[progreso.skinSelected];
+            ctx.save();
+            ctx.translate(papa.x, papa.y);
+            ctx.fillStyle = currentSkin.color;
+            ctx.beginPath(); ctx.ellipse(0, 0, 22, 26, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = "#fff"; ctx.font = "24px Arial"; ctx.textAlign = "center";
+            ctx.fillText(currentSkin.icon, 0, 10);
+            ctx.restore();
+
+            obstacles.forEach((o, i) => {
+                o.x += o.vx; o.y += o.vy;
+                ctx.fillStyle = o.color;
+                ctx.fillRect(o.x - o.size/2, o.y - o.size/2, o.size, o.size);
+
+                if (Math.hypot(papa.x - o.x, papa.y - o.y) < 35) {
+                    lives--; sfx(100, 'sawtooth');
+                    document.getElementById("current-lives").innerText = "❤️".repeat(Math.max(0, lives));
+                    obstacles.splice(i, 1); spawnObstacle();
+                    if(lives <= 0) nivelPerdido();
+                }
+
+                if (o.x < -150 || o.x > canvas.width + 150 || o.y < -150 || o.y > canvas.height + 150) {
+                    const angle = Math.atan2(papa.y - o.y, papa.x - o.x);
+                    const speed = 3 + (level * 0.8);
+                    o.vx = Math.cos(angle) * speed;
+                    o.vy = Math.sin(angle) * speed;
+                }
+            });
+            requestAnimationFrame(update);
+        }
+
+        function nivelGanado() {
+            gameActive = false; sfx(600, 'square');
+            if (!progreso.completados.includes(level)) progreso.completados.push(level);
+            if (level === progreso.maxLevel && level < 20) progreso.maxLevel++;
+            guardarProgreso();
+            mostrarMensaje("NIVEL SUPERADO", "¿Quieres un aplauso? Muévete al siguiente nivel antes de que me aburra.");
+        }
+
+        function nivelPerdido() {
+            gameActive = false; sfx(50, 'sine', 0.5);
+            mostrarMensaje("PAPA ASESINADA", "Tu patética existencia ha terminado en el suelo. Como era de esperar.");
+        }
+
+        function mostrarMensaje(h1, p) {
+            document.getElementById("msg-h1").innerText = h1;
+            document.getElementById("msg-p").innerText = p;
+            document.getElementById("msg-overlay").style.display = "flex";
+        }
+
+        function volverAlMenu() {
+            gameActive = false;
+            canvas.style.display = "none";
+            document.getElementById("msg-overlay").style.display = "none";
+            document.getElementById("hud").style.display = "none";
+            document.getElementById("menu-principal").style.display = "flex";
+            renderMenu();
+        }
+
+        function resize() { 
+            canvas.width = window.innerWidth; 
+            canvas.height = window.innerHeight; 
+        }
+        window.addEventListener('resize', resize);
+        window.addEventListener('mousemove', e => { 
+            papa.targetX = e.clientX; 
+            papa.targetY = e.clientY; 
+        });
+
+        // Inicio automático del menú
+        renderMenu();
+    </script>
+</body>
+</html>
